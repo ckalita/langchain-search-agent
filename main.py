@@ -1,5 +1,3 @@
-from itertools import chain
-
 from dotenv import load_dotenv
 load_dotenv()  # Load environment variables from .env file
 
@@ -9,16 +7,32 @@ from langchain.agents.react.agent import create_react_agent
 from langchain_openai import ChatOpenAI
 from langchain_tavily import TavilySearch
 
+from langchain_core.prompts import PromptTemplate
+from langchain_core.runnables import RunnableLambda
+
+from prompt import REACT_PROMPT_WITH_FORMAT_INSTRUCTIONS
+from schemas import AgentResponse
 
 tools = [TavilySearch()]
+
 llm = ChatOpenAI(model="gpt-4")
+structured_llm = llm.with_structured_output(AgentResponse)
 
 react_prompt = hub.pull("hwchase17/react")
 
-agent = create_react_agent(llm=llm, prompt=react_prompt, tools=tools)
-agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=True)
+react_prompt_with_format_instructions = PromptTemplate(
+    template=REACT_PROMPT_WITH_FORMAT_INSTRUCTIONS,
+    input_variables=["input", "agent_scratchpad", "tool_names"],
+).partial(format_instructions="")
 
-chain = agent_executor
+agent = create_react_agent(
+    llm=llm,
+    prompt=react_prompt_with_format_instructions,
+    tools=tools)
+agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=True)
+extract_output = RunnableLambda(lambda x: x["output"])
+chain = agent_executor | extract_output | structured_llm
+
 
 def main():
     print("Hello from search-agent!")
