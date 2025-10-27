@@ -1,49 +1,42 @@
 from dotenv import load_dotenv
+
 load_dotenv()  # Load environment variables from .env file
 
-from langchain import hub
-from langchain.agents import AgentExecutor
-from langchain.agents.react.agent import create_react_agent
+from langchain.agents import create_agent
 from langchain_openai import ChatOpenAI
 from langchain_tavily import TavilySearch
+from langchain_ollama import ChatOllama
 
-from langchain_core.prompts import PromptTemplate
-from langchain_core.runnables import RunnableLambda
-
-from prompt import REACT_PROMPT_WITH_FORMAT_INSTRUCTIONS
 from schemas import AgentResponse
 
 tools = [TavilySearch()]
 
-llm = ChatOpenAI(model="gpt-4")
-structured_llm = llm.with_structured_output(AgentResponse)
+llm = ChatOpenAI(model="gpt-4o-mini")
+#llm = ChatOllama(model="llama3.1:latest")
 
-react_prompt = hub.pull("hwchase17/react")
-
-react_prompt_with_format_instructions = PromptTemplate(
-    template=REACT_PROMPT_WITH_FORMAT_INSTRUCTIONS,
-    input_variables=["input", "agent_scratchpad", "tool_names"],
-).partial(format_instructions="")
-
-agent = create_react_agent(
-    llm=llm,
-    prompt=react_prompt_with_format_instructions,
-    tools=tools)
-agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=True)
-extract_output = RunnableLambda(lambda x: x["output"])
-chain = agent_executor | extract_output | structured_llm
+agent = create_agent(
+    model=llm,
+    tools=tools,
+    response_format=AgentResponse,
+)
 
 
 def main():
     print("Hello from search-agent!")
     print("Hello Chandan")
-    response = chain.invoke(
-        input={
-            #"input": "Who is the current president of the United States? Please provide a brief summary of their background."
-            "input": "Search for 3 job openings in linkedin for backend engineer with Spring Boot experience in Bengaluru, India."
+    result = agent.invoke(
+        {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "search for 3 job postings for an ai engineer using langchain in Bengaluru India on linkedin and list their details",
+                }
+            ]
         }
     )
-    print(response)
+    # Access structured response from the agent
+    structured = result.get("structured_response", None)
+    print(structured if structured is not None else result)
 
 
 if __name__ == "__main__":
